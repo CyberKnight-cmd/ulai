@@ -645,3 +645,11 @@ Add one entry per experiment, in this format:
   - Approved by the project owner the same day: ABI 11 is now known
     (SPEC §6.2, `NEWEST_KNOWN_ABI = 11`), and `sys::uapi` carries both new
     constants, checked against the 7.3 header.
+- 2026-12-24 · upstream status · **rpgp/rpgp#869 closed**
+  - The unknown-curve subkey issue was closed as completed on 2026-12-12.
+    The maintainers fixed it their own way, not with the reproducer's
+    proposed approach (reported to the project owner by the maintainers).
+  - The fix ships in rPGP releases after 0.21; the latest is 0.23.1
+    (2026-12-23), and 0.22 and 0.23 contain breaking changes. ULAI stays on
+    0.21 for now (project owner's decision). The three "Mock PQ subkey …
+    unknown curve" interop cases therefore still fail in ULAI.
