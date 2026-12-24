@@ -161,20 +161,32 @@ impl Report {
 /// named (the AppImage, `--signature`, `--key`) are returned as `Err`
 /// (exit 1); every finding about the file itself is a [`Report`].
 pub fn verify(path: &Path, opts: &Options) -> io::Result<Report> {
-    let mut report = Report::new(path);
-    let container = match Container::open(path) {
-        Ok(c) => c,
-        Err(ContainerError::Io(e)) => return Err(e),
+    match open(path)? {
+        Ok(container) => verify_container(&container, path, opts),
+        Err(report) => Ok(report),
+    }
+}
+
+/// Opens the AppImage for [`verify_container`]. A file that is not a
+/// readable AppImage gives its final report (`corrupt` or `unsupported`).
+pub fn open(path: &Path) -> io::Result<Result<Container, Report>> {
+    let report = Report::new(path);
+    match Container::open(path) {
+        Ok(c) => Ok(Ok(c)),
+        Err(ContainerError::Io(e)) => Err(e),
         Err(
             e
             @ (ContainerError::NotElf | ContainerError::NotType2 | ContainerError::Unsupported(_)),
-        ) => {
-            return Ok(report.with(Status::Unsupported, e.to_string()));
-        }
-        Err(e @ ContainerError::Corrupt(_)) => {
-            return Ok(report.with(Status::Corrupt, e.to_string()));
-        }
-    };
+        ) => Ok(Err(report.with(Status::Unsupported, e.to_string()))),
+        Err(e @ ContainerError::Corrupt(_)) => Ok(Err(report.with(Status::Corrupt, e.to_string()))),
+    }
+}
+
+/// [`verify`] on an already open container, so that callers which go on to
+/// read the image use the same open file (SPEC §3.5). `path` is used only
+/// for the report and to find a detached signature next to the file.
+pub fn verify_container(container: &Container, path: &Path, opts: &Options) -> io::Result<Report> {
+    let mut report = Report::new(path);
     report.fs = Some(container.fs_kind);
 
     let embedded_sig = nonempty(container.section_bytes(&container.sections.signature)?);
@@ -218,7 +230,7 @@ pub fn verify(path: &Path, opts: &Options) -> io::Result<Report> {
     }
 
     // No embedded signature. A ULAI file must have one (ADR-016).
-    report.ulai_file = is_ulai_file(&container);
+    report.ulai_file = is_ulai_file(container);
     if report.ulai_file == Some(true) {
         return Ok(report.with(
             Status::Unsigned,

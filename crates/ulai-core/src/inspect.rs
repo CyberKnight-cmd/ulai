@@ -13,7 +13,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::appdir::{self, DesktopEntry, Icon};
-use crate::appimage::{ByteRange, Container, ContainerError, ElfClass, FsKind};
+use crate::appimage::{ByteRange, Container, ElfClass, FsKind};
 use crate::imagefs::{EntryKind, FsError, ImageFs, Limits};
 use crate::manifest::{self, Manifest, Problem};
 use crate::verify::{self, MANIFEST_PATH};
@@ -88,7 +88,14 @@ pub struct Report {
 }
 
 pub fn inspect(path: &Path, opts: &verify::Options) -> std::io::Result<Report> {
-    let signature = verify::verify(path, opts)?;
+    // One open file for the signature and the contents (SPEC §3.5).
+    let (container, signature) = match verify::open(path)? {
+        Ok(c) => {
+            let s = verify::verify_container(&c, path, opts)?;
+            (Some(c), s)
+        }
+        Err(s) => (None, s),
+    };
     let mut report = Report {
         schema: SCHEMA_VERSION,
         status: Status::Ok,
@@ -99,13 +106,13 @@ pub fn inspect(path: &Path, opts: &verify::Options) -> std::io::Result<Report> {
         contents: None,
         reason: None,
     };
-    let c = match Container::open(path) {
-        Ok(c) => c,
-        Err(ContainerError::Io(e)) => return Err(e),
-        Err(e @ ContainerError::Corrupt(_)) => {
-            return Ok(fail(report, Status::Corrupt, e.to_string()));
-        }
-        Err(e) => return Ok(fail(report, Status::Unsupported, e.to_string())),
+    let Some(c) = container else {
+        let status = match report.signature.status {
+            verify::Status::Corrupt => Status::Corrupt,
+            _ => Status::Unsupported,
+        };
+        let reason = report.signature.reason.clone().unwrap_or_default();
+        return Ok(fail(report, status, reason));
     };
     let sections = section_list(&c)?;
     let update_info = c

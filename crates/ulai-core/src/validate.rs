@@ -243,7 +243,7 @@ pub fn validate(path: &Path) -> std::io::Result<Report> {
     };
 
     // Signature (SPEC §3 item 5): unsigned is allowed for development builds.
-    let sig = verify::verify(path, &verify::Options::default())?;
+    let sig = verify::verify_container(&container, path, &verify::Options::default())?;
     report.signature = Some(sig.status);
     match sig.status {
         verify::Status::Valid => {}
