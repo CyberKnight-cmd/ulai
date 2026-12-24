@@ -10,6 +10,8 @@
 # usage: scripts/vm-run.sh <distro> <payload-dir> <out-dir>
 #   distro: debian-13 | fedora-44 | ubuntu-26.04
 #
+# Set ULAI_VM_ROOT_SCRIPT to a script cloud-init runs as root in the guest
+# after the packages (harness setup only, e.g. loading an AppArmor profile).
 # Set ULAI_VM_PACKAGES (space-separated) to have cloud-init install
 # distribution packages at boot, before the payload runs. ULAI_VM_MEM
 # (MiB, default 2048) and ULAI_VM_CPUS (default 2) size the guest.
@@ -108,6 +110,20 @@ if [[ -n ${ULAI_VM_PACKAGES:-} ]]; then
 		echo "packages:"
 		for p in $ULAI_VM_PACKAGES; do echo "  - $p"; done
 	} >>"$work/user-data"
+fi
+# Harness setup that needs root in the guest (e.g. loading an AppArmor
+# profile): cloud-init runs this script as root after the packages, before
+# the payload. Never part of what is being tested.
+if [[ -n ${ULAI_VM_ROOT_SCRIPT:-} ]]; then
+	cat >>"$work/user-data" <<EOF
+write_files:
+  - path: /root/ulai-root-setup.sh
+    permissions: '0700'
+    encoding: b64
+    content: $(base64 -w0 "$ULAI_VM_ROOT_SCRIPT")
+runcmd:
+  - [bash, /root/ulai-root-setup.sh]
+EOF
 fi
 printf 'instance-id: ulai-%s\nlocal-hostname: ulai-%s\n' "$distro" "$distro" >"$work/meta-data"
 cloud-localds "$work/seed.iso" "$work/user-data" "$work/meta-data"
