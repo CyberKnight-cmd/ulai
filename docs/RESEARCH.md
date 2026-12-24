@@ -715,3 +715,6 @@ Add one entry per experiment, in this format:
     (`'--ozone-platform=wayland' is not compatible with Vulkan`), which
     happens in the baseline too and is not fatal. The Ubuntu 26.04 runs
     (with and without an AppArmor profile) are still to do.
+  - Decision (project owner, same day): SPEC §6.3 changed for both the
+    `/tmp` hole (no `RESOLVE_UNIX` on the temp directories) and `/dev/dri`
+    (read dir). The `/proc` write question is analysed in the next entry.

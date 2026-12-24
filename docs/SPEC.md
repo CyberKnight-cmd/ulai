@@ -449,12 +449,18 @@ Inputs: image path `I`, permissions `P`, own paths `O`, `$HOME` = `H`,
       /opt /srv /sys /proc /var` (plus `/nix/store`, `/gnu/store` on non-FHS
       hosts): read file, read dir, execute. Never grant `/` itself, because that
       would cover `H`.
-   3. Temporary: `/tmp`, `/var/tmp`, `/dev/shm` get full file rights. Shared
-      temp is a known gap (§14 O8).
+   3. Temporary: `/tmp`, `/var/tmp`, `/dev/shm` get every file right except
+      `RESOLVE_UNIX` (a ≥ 9). Other programs' pathname sockets there, such as
+      the X11 socket `/tmp/.X11-unix/X*` and ssh-agent sockets
+      (`/tmp/ssh-*/agent.*`), stay unreachable; a socket that the sandboxed
+      process itself binds in `/tmp` can still be connected to (RESEARCH.md,
+      2026-12-24; tested only within one process). Shared temp is otherwise
+      a known gap (§14 O8).
    4. Devices: `/dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty
       /dev/ptmx /dev/pts` get read and write (plus `IOCTL_DEV` for tty/pts). With
       `gpu`: `/dev/dri`, `/dev/nvidia*`, `/dev/nvidia-caps` get read, write and
-      `IOCTL_DEV`.
+      `IOCTL_DEV`, plus read dir on `/dev/dri` (libdrm's `drmGetDevices2()`
+      lists it).
    5. Runtime dir `R`: the Wayland socket(s); the proxy bus socket (§7);
       `pipewire-0` and `pulse/native` if `audio`; `R/doc` (document portal)
       read/write; `R/dconf` read. Socket rules need a ≥ 9. Never grant `R`
