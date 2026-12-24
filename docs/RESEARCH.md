@@ -653,3 +653,65 @@ Add one entry per experiment, in this format:
     (2026-12-23), and 0.22 and 0.23 contain breaking changes. ULAI stays on
     0.21 for now (project owner's decision). The three "Mock PQ subkey …
     unknown curve" interop cases therefore still fail in ULAI.
+- 2026-12-24 · Arch dev host, kernel 7.3.8-arch1-1, Landlock ABI 11, NVIDIA
+  proprietary driver, COSMIC on Wayland · **M2 Electron spike, Arch part:
+  Obsidian 1.14.4 under a Guarded-like ruleset**
+  - **Harness** (throwaway, not product code): the image was extracted with
+    `ulai-core`'s SquashFS reader (100 files, 2 symlinks, setuid bits
+    dropped). A small launcher on the `landlock` crate 0.4.8 handled every
+    ABI 9 filesystem right plus ABI 6 scoping, added rules that follow SPEC
+    §6.3 for an app with `user-files`, `network` and `gpu`, set
+    `no_new_privs` and exec'd `obsidian`. Throwaway `$HOME`, with `DISPLAY`
+    unset (Wayland only). Each run lasted 20 s; "runs" means every process
+    was still alive then. A sanity check confirmed the real home was
+    unreadable, `~/.bashrc` and `~/.config/autostart` were not writable, and
+    the own paths were.
+  - **Results:**
+
+    | Ruleset | Chromium sandbox | Result |
+    |---|---|---|
+    | none (baseline) | on | runs; zygotes in a new user and PID namespace, GPU and broker processes under seccomp |
+    | SPEC §6.3 as written | on | **aborts at start**: Chromium cannot create its namespace sandbox, falls back to the setuid helper, and refuses to run (`chrome-sandbox … is not configured correctly`) |
+    | SPEC §6.3 as written | `--no-sandbox` | runs, without Chromium's sandbox |
+    | §6.3 + `/proc` writable | on | runs; same process layout as the baseline (namespaced zygotes, seccomp on GPU and broker) |
+    | §6.3 + `/proc` writable + `/tmp` without `RESOLVE_UNIX` | on | runs, the same |
+
+  - **Why Chromium's sandbox fails:** inside the domain, `unshare -U`
+    works, but writing `/proc/self/uid_map` is denied, because §6.3 gives
+    `/proc` only read and execute. Landlock rules attach to inodes, and each
+    new process has its own `/proc/<pid>` inodes, so a rule for `uid_map`
+    alone is not possible; the experiment granted `WRITE_FILE` on all of
+    `/proc`. Whether that is safe has **not** been analysed.
+  - **Hole in SPEC §6.3 (Strong kernels):** step 4.3 gives `/tmp`
+    "full file rights", which at ABI ≥ 9 includes `RESOLVE_UNIX`. Inside
+    the domain, a connect to `/tmp/.X11-unix/X1` **succeeded**, so a
+    Guarded app can reach X11 without the `x11` permission. The session bus
+    and `pipewire-0` were denied, and abstract `@/tmp/.X11-unix/X1` was
+    blocked by scoping (`EPERM`). With `/tmp`, `/var/tmp` and `/dev/shm`
+    granted everything except `RESOLVE_UNIX`, X11 is denied, while a socket
+    the sandboxed process bound in `/tmp` itself can still be connected to.
+  - **Smaller gaps in §6.3:** `/dev/dri` needs `READ_DIR` (Chromium's
+    `drmGetDevices2()` lists it); without it, `EACCES`.
+  - **What Obsidian is denied** (strace, last variant): dconf writes
+    (`R/dconf/user`, by design, §14 O6), the system bus and `R/bus` (by
+    design), its CLI socket `R/.obsidian-cli.sock`, NVIDIA's shader cache
+    `~/.cache/nvidia/GLCache` (hidden, not an own path), the NSS database
+    `~/.local/share/pki/nssdb`, and `/proc/<pid>/oom_score_adj`. NVIDIA's
+    attempt to recreate `/dev/char/195:*` symlinks fails outside the
+    sandbox too.
+  - **Obsidian's renderer is unsandboxed by Obsidian itself:** in every
+    run, including the baseline, the renderer has no seccomp filter and
+    stays in the host namespaces, with no `--no-sandbox` flag (most likely
+    Electron's `sandbox: false` for Node.js access). So Chromium's sandbox
+    protects only Obsidian's GPU and utility processes; ULAI's Landlock
+    domain is what confines the renderer.
+  - **Landlock denials are not logged on this host:** the kernel has audit
+    support, but it boots with `audit_enabled=0` and no auditd, so even
+    `LANDLOCK_RESTRICT_SELF_LOG_NEW_EXEC_ON` produced no record. The M2
+    census plan relies on audit logs; it needs `audit=1` (root) or
+    `strace` instead.
+  - **Not checked:** that the window drew correctly (judged by the process
+    tree, not by eye); the GPU process's Vulkan error
+    (`'--ozone-platform=wayland' is not compatible with Vulkan`), which
+    happens in the baseline too and is not fatal. The Ubuntu 26.04 runs
+    (with and without an AppArmor profile) are still to do.
