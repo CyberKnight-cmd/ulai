@@ -424,14 +424,15 @@ ULAI's copies of items missing from the `landlock` crate are in
 | 8 | `LANDLOCK_RESTRICT_SELF_TSYNC` (apply to all threads) | 7.0 |
 | 9 | `LANDLOCK_ACCESS_FS_RESOLVE_UNIX` (pathname UNIX sockets) | 7.1 |
 | 10 | UDP bind and connect/send (`LANDLOCK_ACCESS_NET_BIND_UDP`, `…_CONNECT_SEND_UDP`); quiet rules (`quiet_*` ruleset fields, `LANDLOCK_ADD_RULE_QUIET`) | 7.2 (inferred: 7.2.9 reports 10) |
-| 11 | **Unconfirmed:** no_new_privs flag for `landlock_restrict_self()` | after 7.2 (not in the 7.2 header) |
+| 11 | `LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS` (no_new_privs set by `landlock_restrict_self()`, only if it succeeds) | 7.3 (inferred: 7.3.8 reports 11) |
+| 12 | Capability and namespace restrictions (`LANDLOCK_PERMISSION_CAPABILITY_USE`, `…_NAMESPACE_USE`). Not used by ULAI yet | mainline (not in a kernel measured so far) |
 
 Kernel versions for ABI 1–9 are from the kernel commits linked in the
 `landlock` crate's documentation. The ABI 10 quiet rules are stated in the 7.2
-header but were not in the original version of this table. The ABI 11 row comes
-from a third-party pull-request note, not a kernel header. It stays
-unconfirmed, and ULAI treats ABI 10 as the newest known ABI, until a released
-header defines it.
+header but were not in the original version of this table. The ABI 11 flag is
+defined in the 7.3 header; its ABI number, and ABI 12, are from the kernel's
+Landlock documentation (mainline, read 2026-12-24). ULAI treats ABI 11 as the
+newest known ABI.
 
 ### 6.3 Guarded policy construction (normative)
 

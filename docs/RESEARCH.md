@@ -642,5 +642,6 @@ Add one entry per experiment, in this format:
     (`LANDLOCK_PERMISSION_CAPABILITY_USE`, `…_NAMESPACE_USE`). Mainline
     `syscalls.c` already returns 12. Which released kernel first reports 12
     was not checked.
-  - Not yet reflected in SPEC §6.2 or `NEWEST_KNOWN_ABI`; that change needs
-    the project owner's approval (policy model).
+  - Approved by the project owner the same day: ABI 11 is now known
+    (SPEC §6.2, `NEWEST_KNOWN_ABI = 11`), and `sys::uapi` carries both new
+    constants, checked against the 7.3 header.

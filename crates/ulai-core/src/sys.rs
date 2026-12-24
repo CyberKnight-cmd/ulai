@@ -18,17 +18,20 @@ use std::path::Path;
 
 /// Landlock uapi items that neither `libc` nor the `landlock` crate (0.4.7)
 /// provide. Every value is copied from `include/uapi/linux/landlock.h` of
-/// Linux 7.2 (Arch `linux-api-headers` 7.2-1); `tests::uapi_matches_header`
+/// Linux 7.2/7.3 (Arch `linux-api-headers` 7.2-1, 7.3-1); `tests::uapi_matches_header`
 /// re-checks them against the installed header. Never edit a value by hand.
 ///
 /// `landlock` 0.4.7 covers ABI 1–9 (including the ABI 7 logging flags, ABI 8
 /// `TSYNC` and ABI 9 `RESOLVE_UNIX`). ABI 10 is missing upstream: UDP is
 /// rust-landlock PR #140 and `ADD_RULE_QUIET` is PR #144. The ABI 11
-/// `restrict_self` no_new_privs flag is not in the 7.2 header and is not
-/// defined here until a header that has it is available.
+/// `restrict_self` no_new_privs flag and the errata query are from the
+/// Linux 7.3 header (Arch `linux-api-headers` 7.3-1).
 pub mod uapi {
     /// `landlock_create_ruleset()` flag: return the ABI version.
     pub const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1 << 0;
+    /// `landlock_create_ruleset()` flag: return the bitmask of fixed issues
+    /// (errata) for the running ABI.
+    pub const LANDLOCK_CREATE_RULESET_ERRATA: u32 = 1 << 1;
 
     /// ABI 10: bind a UDP socket to a local port.
     pub const LANDLOCK_ACCESS_NET_BIND_UDP: u64 = 1 << 2;
@@ -37,6 +40,9 @@ pub mod uapi {
     /// ABI 10: `landlock_add_rule()` flag marking an object "quiet" for the
     /// `quiet_*` fields of [`RulesetAttrV10`].
     pub const LANDLOCK_ADD_RULE_QUIET: u32 = 1 << 0;
+    /// ABI 11: `landlock_restrict_self()` flag that sets no_new_privs if and
+    /// only if the restriction succeeds.
+    pub const LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS: u32 = 1 << 4;
 
     /// `struct landlock_ruleset_attr` as of ABI 10 (Linux 7.2 header). The
     /// kernel accepts shorter, older layouts; the `quiet_*` fields need
@@ -599,6 +605,14 @@ mod tests {
             (
                 "LANDLOCK_ADD_RULE_QUIET",
                 u64::from(uapi::LANDLOCK_ADD_RULE_QUIET),
+            ),
+            (
+                "LANDLOCK_CREATE_RULESET_ERRATA",
+                u64::from(uapi::LANDLOCK_CREATE_RULESET_ERRATA),
+            ),
+            (
+                "LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS",
+                u64::from(uapi::LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS),
             ),
         ] {
             match defined(name) {
