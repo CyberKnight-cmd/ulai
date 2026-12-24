@@ -718,3 +718,45 @@ Add one entry per experiment, in this format:
   - Decision (project owner, same day): SPEC §6.3 changed for both the
     `/tmp` hole (no `RESOLVE_UNIX` on the temp directories) and `/dev/dri`
     (read dir). The `/proc` write question is analysed in the next entry.
+- 2026-12-24 · Arch dev host, kernel 7.3.8-arch1-1, Landlock ABI 11, Yama
+  `ptrace_scope` 1, user in group `wheel` · **What `WRITE_FILE` on `/proc`
+  would allow (analysis for the Electron question)**
+  - Method: a `sleep` process outside the sandbox, same uid, as the victim.
+    A Python script tried each writable `/proc` file against it, with plain
+    `O_WRONLY` opens (`open(…, "w")` also asks for `TRUNCATE` and gave a
+    false "denied" in the first attempt). Three setups: no sandbox, SPEC
+    §6.3 (with the new temp rule), and SPEC §6.3 plus `WRITE_FILE` on
+    `/proc`.
+
+    | Write or read on the victim | No sandbox | SPEC §6.3 | + `/proc` writable |
+    |---|---|---|---|
+    | `oom_score_adj` raise (OOM killer picks it first) | yes | denied | **yes** |
+    | `coredump_filter` (what its core dumps contain) | yes | denied | **yes** |
+    | `clear_refs` (resets soft-dirty/referenced bits) | yes | denied | **yes** |
+    | `sched` (resets statistics) | yes | denied | **yes** |
+    | `autogroup` nice | yes | denied | `EAGAIN` (rate limit; most likely reachable) |
+    | `mem` write, `fd/1` reopen for write, `environ` read, `cwd` listing | some yes | denied | denied (Landlock's ptrace restriction) |
+    | `comm`, `timerslack_ns`, `attr/current`, `loginuid` | no | denied | no (kernel or capability checks) |
+    | `/proc/sys/*` writes, `/proc/sysrq-trigger` | no | denied | no (root-owned) |
+
+    On itself, the sandboxed process could write `oom_score_adj`, `comm`,
+    `coredump_filter`, `clear_refs` and `timerslack_ns`; `setgroups` was
+    denied outside a new user namespace, as the kernel requires.
+  - Conclusion: `WRITE_FILE` on `/proc` lets a sandboxed app degrade the
+    user's other processes (OOM priority, CPU group, core-dump contents)
+    through `/proc/<pid>` files that check only the uid, not ptrace access.
+    Nothing tested let it read or change their memory, files or
+    environment. This kind of harm is close to the signal-based denial of
+    service that SPEC §13 already counts as in scope on Strong kernels.
+  - **Separate hole, present under SPEC §6.3 as written:** `/var` is
+    readable, and the user can read these through ACLs:
+    - core dumps of the user's other programs,
+      `/var/lib/systemd/coredump/core.*.1000.*` (ACL `user:<uid>:r--`;
+      about 650 MB on this host). These are memory images and can hold
+      secrets. With `/proc` writable, `coredump_filter` could even widen
+      what later dumps contain;
+    - the system and user journals, `/var/log/journal/` (ACL for `wheel`
+      and `adm`); `journalctl --user` works inside the sandbox.
+  - The interaction with Ubuntu is open: there, AppArmor blocks Chromium's
+    user-namespace sandbox regardless of `/proc` (M0 userns probe), so
+    `/proc` writes alone may not help on most Weak systems.
