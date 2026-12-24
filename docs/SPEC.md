@@ -770,9 +770,11 @@ first install from a compromised publisher (TOFU only protects updates).
 - **O1 — Isolation below Landlock ABI 9.** See ADR-013.
 - **O2 — Electron/Chromium sandbox under `no_new_privs`.** The setuid sandbox
   cannot work, and the namespace sandbox needs unprivileged user namespaces,
-  which AppArmor restricts on Ubuntu 24.04+. Candidate: an AppArmor profile for
-  `ulai-run` that permits user namespaces. Never fall back to `--no-sandbox`
-  silently.
+  which AppArmor restricts on Ubuntu 24.04+. Decided in ADR-017: an opt-in
+  per-app `/proc` write permission, plus an AppArmor profile for `ulai-run`
+  that permits user namespaces (both measured to be needed in the M2 spike).
+  Never fall back to `--no-sandbox` silently. Open: what an app without the
+  permission can do with the profile's user namespaces.
 - **O3 — Portal identity.** xdg-desktop-portal treats ULAI apps as host apps and
   returns real paths, so a Strict app cannot open files the user picks. Track
   Flatpak Next's app-identity work (systemd-appd).

@@ -158,3 +158,59 @@ the embedded sections and publishes a separate `.sig` over the whole file
 
 *Accepted* (2026-10-22).
 
+
+**ADR-017 — Chromium's own sandbox for Electron apps: an opt-in `/proc`
+write rule, and an AppArmor profile for `ulai-run` on Ubuntu.** Electron
+apps run Chromium's sandbox inside ULAI's. Chromium builds that sandbox
+from a user namespace, and the setuid fallback cannot work under
+`no_new_privs`. In the M2 spike (RESEARCH.md, 2026-12-24/25), Obsidian
+1.14.4 under SPEC §6.3 aborted at start with Chromium's sandbox on, on
+Arch and on Ubuntu 26.04. It ran only with `--no-sandbox`, or with both of
+these:
+
+- `WRITE_FILE` beneath `/proc`, so that Chromium can write `uid_map` (a
+  rule for one process's `/proc` files is impossible: each process has its
+  own inodes);
+- on Ubuntu (`apparmor_restrict_unprivileged_userns=1`), an AppArmor
+  profile with `userns,` attached to the launcher.
+
+Most Electron apps keep their renderers inside Chromium's sandbox
+(Electron's default since version 20), so dropping it would remove a real
+layer. Obsidian is an exception: its renderer is unsandboxed by Obsidian
+itself.
+
+Decision (2026-12-25, project owner): option A of the spike write-up.
+
+- `/proc` writes are **opt-in per app**, never part of the default Strict
+  or Guarded policy. ULAI files request them with a new permission (name
+  and manifest details are set when SPEC §5 is updated, with the policy
+  builder in M2). For legacy AppImages, the handler may detect Electron
+  and offer the permission. The card says what it allows in plain
+  language: the app can change some settings of the user's other programs
+  (their out-of-memory kill priority, CPU priority group and core-dump
+  contents). Measured: it cannot read or change their memory, files or
+  environment, because Landlock's ptrace restriction still applies.
+- On distributions that restrict unprivileged user namespaces through
+  AppArmor (Ubuntu 24.04 and later), the handler's distribution package
+  installs an AppArmor profile for `ulai-run` that allows `userns`. Root
+  is needed only at package install, as AGENTS rule 3 permits.
+- `--no-sandbox` is never added silently. If an app needs Chromium's
+  sandbox and ULAI cannot provide it, the handler explains why and offers
+  `--no-sandbox` only after an explicit user choice (option B, kept as the
+  fallback).
+
+Known costs, accepted:
+
+- An app with the permission can degrade the user's other processes as
+  above. This is close to the signal-based denial of service SPEC §13
+  already counts as in scope; it is documented as a residual risk of the
+  permission, not of Guarded.
+- The AppArmor profile lets every program started through `ulai-run`
+  create user namespaces, which Ubuntu's restriction is meant to limit.
+  Without the `/proc` permission an app cannot write its `uid_map`, but
+  what it can still do in an unmapped namespace has **not** been analysed.
+  Landlock ABI 12 (namespace restrictions, mainline only so far) may let
+  `ulai-run` deny namespaces to apps without the permission; to be checked
+  when a released kernel has it.
+
+*Accepted* (2026-12-25).

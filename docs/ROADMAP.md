@@ -72,12 +72,18 @@ Plan approved 2026-10-24 (ADR-013 → (d), SPEC §6.7).
   *Status (2026-10-24): E1–E4 done; E1–E3 identical on all five test
   systems, and the doctor probe is `ok` on all six (including GitHub
   Actions). Not measured: Yama `ptrace_scope` ≥ 2 (`fallback_only`).*
-- [ ] **Electron spike (decision point):** Obsidian under Landlock plus
+- [x] **Electron spike (decision point):** Obsidian under Landlock plus
       `no_new_privs`, with Chromium's sandbox on and with `--no-sandbox`, on
       Arch, and on Ubuntu 26.04 with and without an AppArmor profile for
       `ulai-run`. If Chromium's sandbox cannot run under Guarded on Ubuntu
       even with a profile, write up the options and stop. Electron apps are
       never silently defaulted to Full or `--no-sandbox`.
+      *Status (2026-12-25): done on Arch and in an Ubuntu 26.04 VM
+      (RESEARCH.md); decided in ADR-017. Not checked on a real Ubuntu
+      desktop session.*
+- [ ] Implement ADR-017: the `/proc` write permission (SPEC §5, manifest
+      and JSON Schema), Electron detection for legacy AppImages, and the
+      AppArmor profile for `ulai-run` in the distribution packaging.
 - [ ] Policy builder for Strict, Guarded and Full (SPEC §6), with ABI probing,
       protection labels and the fail-closed rules.
 - [ ] `ulai-run --print-policy`: the exact Landlock ruleset, D-Bus policy and
