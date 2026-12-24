@@ -770,3 +770,48 @@ Add one entry per experiment, in this format:
     Obsidian runs (9 processes after 25 s) with no denial under `/var`.
     Other distributions' `/var` needs (for example snapd's desktop files on
     Ubuntu) are not measured yet.
+- 2026-12-25 · Disposable Ubuntu 26.04 VM (kernel 7.0.0-48-generic,
+  Landlock ABI 8, `apparmor_restrict_unprivileged_userns=1`, 3 GB) on the
+  Ubuntu machine, `scripts/vm-run.sh` with the new `ULAI_VM_ROOT_SCRIPT` ·
+  **M2 Electron spike, Ubuntu part**
+  - Same harness as on Arch (static musl builds), with SPEC §6.3 as now
+    amended (no `RESOLVE_UNIX` on temp dirs, narrow `/var`). On ABI 8 the
+    ruleset is "partially enforced", as expected for a Weak kernel. Display:
+    Xvfb under X11 (the cloud image has no desktop; GTK, NSS and ALSA
+    libraries installed by cloud-init). Obsidian 1.14.4, with its
+    self-downloaded update (1.16.2 asar) deleted before every run. Three
+    boots: no AppArmor profile; a profile with `userns,` and
+    `flags=(unconfined)` attached to the launcher binary (standing in for
+    `ulai-run`); the same profile attached to the `obsidian` binary.
+
+    | Run | No profile | Profile on the launcher | Profile on `obsidian` |
+    |---|---|---|---|
+    | no sandbox by us, Chromium sandbox on | aborts (setuid helper) | aborts | runs, namespaced zygotes |
+    | no sandbox by us, `--no-sandbox` | runs | runs | runs |
+    | §6.3, Chromium sandbox on | aborts | aborts | aborts |
+    | §6.3, `--no-sandbox` | runs | runs | runs |
+    | §6.3 + `/proc` writable, sandbox on | aborts | **runs, namespaced zygotes** | **runs, namespaced zygotes** |
+
+  - So on Ubuntu, Chromium's sandbox under Landlock needs **both** `/proc`
+    writes and an AppArmor profile that allows user namespaces. A profile on
+    the launcher is enough: the exec'd app stays under it, and `unshare -Ur`
+    inside the launcher works only in that boot.
+  - The profile on the launcher would let **any** program started through
+    `ulai-run` create user namespaces, which is what Ubuntu's restriction
+    is meant to limit (kernel attack surface). Not analysed further.
+  - Pitfalls found on the way:
+    - Xvfb by default listens only on the abstract socket
+      `@/tmp/.X11-unix/X99`. Landlock's scoping (ABI ≥ 6) blocks that, and
+      Obsidian then quits without an error. With `-listen unix -nolisten
+      local` it works. An X11-only app cannot reach an abstract-only X
+      server from inside the sandbox.
+    - Obsidian updates itself over the network on first start (into
+      `~/.config/obsidian/obsidian-<version>.asar`); the Arch runs after
+      the first one used 1.16.2. The 1.16.2 code logs an `EACCES` when it
+      cannot create `R/.obsidian-cli.sock` and continued on Arch.
+    - Denied but harmless here: `~/.cache/fontconfig` (hidden),
+      `~/.config/ibus/bus`.
+    - The GPU process has no seccomp filter in the VM (no GPU device),
+      unlike on Arch.
+  - Not checked: a real Ubuntu desktop session (GNOME, Wayland), and the
+    window contents.
