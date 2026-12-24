@@ -61,13 +61,17 @@ All six fuzz targets ran for 3 hours each with no finding (RESEARCH.md).*
 
 Plan approved 2026-10-24 (ADR-013 → (d), SPEC §6.7).
 
-- [ ] **Experiments first** (results in RESEARCH.md):
+- [x] **Experiments first** (results in RESEARCH.md):
   - seccomp user notification with `ADDFD`, and `pidfd_getfd`, probed by
     `ulai doctor` on every test system;
   - what an address on a connected `AF_UNIX` stream or seqpacket socket can
     do with `sendto`/`sendmsg`;
   - `connect()` through `/proc/self/fd/<O_PATH fd>` to a socket;
   - io_uring `openat` and `connect` under Landlock.
+
+  *Status (2026-10-24): E1–E4 done; E1–E3 identical on all five test
+  systems, and the doctor probe is `ok` on all six (including GitHub
+  Actions). Not measured: Yama `ptrace_scope` ≥ 2 (`fallback_only`).*
 - [ ] **Electron spike (decision point):** Obsidian under Landlock plus
       `no_new_privs`, with Chromium's sandbox on and with `--no-sandbox`, on
       Arch, and on Ubuntu 26.04 with and without an AppArmor profile for
@@ -160,7 +164,6 @@ Plan approved 2026-10-24 (ADR-013 → (d), SPEC §6.7).
       (SPEC §11.2).
 - [ ] Electron/Chromium sandbox compatibility (SPEC §14 O2).
 - [ ] Portable mode and the shared driver pack (SPEC §11.3); Alpine (musl).
-- [ ] Isolation strategy for Landlock ABI < 9 (ADR-013).
 - [ ] aarch64 builds.
 
 ## Test matrix

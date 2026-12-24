@@ -118,6 +118,27 @@ Details for each system are in the experiment log below.
 | Ubuntu 26.04.1 LTS (VM) | 7.0.0-38-generic | 8 | Weak | fails at `setgroups` (EACCES); AppArmor restriction on | /dev/fuse; fusermount3 + fusermount; no libfuse2 | glibc 2.43 |
 | GitHub Actions `ubuntu-latest` (Ubuntu 24.04) | 7.0.0-1017-azure | 8 | Weak | fails at `setgroups` (EACCES); AppArmor restriction on | /dev/fuse; fusermount3 + fusermount; no libfuse2 | glibc 2.39 |
 
+**Seccomp user notification** (ADR-013 (d), SPEC §6.7), measured on
+2026-10-24 with the static `ulai` built from commit `cb1435f` (sha256
+`310501896fe3…`), as an unprivileged user:
+
+| System | Kernel | Landlock ABI | Yama `ptrace_scope` | `seccomp` probe |
+|---|---|---|---|---|
+| Arch Linux (dev host) | 7.2.9-arch1-1 | 10 | 1 | ok |
+| Ubuntu 24.04.5 LTS (real hardware) | 7.0.0-38-generic | 8 | 1 | ok |
+| Debian 13 (VM) | 6.12.113+deb13-cloud-amd64 | 6 | 0 | ok |
+| Fedora 44 Cloud (VM) | 6.19.10-300.fc44.x86_64 | 7 | 0 | ok |
+| Ubuntu 26.04.1 LTS (VM) | 7.0.0-38-generic | 8 | 1 | ok |
+| GitHub Actions `ubuntu-latest` | 6.17.0-1022-azure | 7 | 1 | ok |
+
+"ok" means notification, the memory read with `NOTIF_ID_VALID`,
+`pidfd_getfd` plus connecting through `/proc/self/fd`, and the `ADDFD`
+fallback all worked. The GitHub Actions row is the CI-built musl binary
+from the same commit (run 40009973282); the runner's kernel had changed
+since 2026-10-21 (then 7.0.0-1017-azure, ABI 8), so CI now runs at ABI 7.
+Not measured: a system with `ptrace_scope` ≥ 2, where `pidfd_getfd` should
+be refused (`fallback_only`).
+
 The userns probe steps, in order, are `unshare`, `setgroups`, `uid_map`,
 `gid_map`, `mount_private` and `mount_tmpfs`. "fusermount3 + fusermount" means
 both are present and setuid root. The VMs are headless cloud images with no
@@ -550,8 +571,10 @@ Add one entry per experiment, in this format:
 - 2026-10-24 · Arch dev host, kernel 7.2.9-arch1-1, Landlock ABI 10, Yama
   `ptrace_scope` 1 · **M2 experiments E1–E4** (seccomp supervisor, socket
   semantics, io_uring). Throwaway programs on raw `libc` (plus the `landlock`
-  and `io-uring` crates for E4), not product code. Not yet run on the Weak
-  systems.
+  and `io-uring` crates for E4), not product code. E1–E3 were repeated the
+  same day, as a static musl build, on Ubuntu 24.04 (real hardware) and in
+  the Debian 13, Fedora 44 and Ubuntu 26.04 VMs, with **identical results
+  on all five systems** (Yama 0 on Debian and Fedora, 1 elsewhere).
   - **E1, seccomp user notification on `connect()`.** The filter checks the
     architecture and notifies on `connect`. The child passes the listener
     fd to the parent over a socketpair made before the filter.
@@ -588,4 +611,36 @@ Add one entry per experiment, in this format:
     `RESOLVE_UNIX`). So io_uring does not bypass Landlock on a Strong
     kernel. Below ABI 9 it would bypass the seccomp mediation, which is why
     SPEC §6.7 refuses it there.
-
+- 2026-10-24 · Arch dev host and the Ubuntu machine · **musl drops
+  `O_PATH` in Rust's `OpenOptions`**
+  - The first static build of the doctor `seccomp` probe failed on Ubuntu
+    24.04, at `proc_fd_connect` with errno 6 (`ENXIO`), while every test of
+    the glibc build passed. It reproduces on Arch with the musl build.
+  - `strace` shows the socket was opened with `O_RDONLY|O_CLOEXEC`: the
+    `O_PATH` from `OpenOptions::custom_flags` was gone. A plain `open()` of
+    a socket fails with `ENXIO`. A 10-line program confirms it: on
+    `x86_64-unknown-linux-gnu` the flag reaches `openat`; on
+    `x86_64-unknown-linux-musl` std drops it, while `libc::open(O_PATH)`
+    works.
+  - Likely cause (not checked in std's source): std masks custom flags with
+    `!O_ACCMODE`, and musl's `O_ACCMODE` is `03|O_SEARCH`, where
+    `O_SEARCH == O_PATH`.
+  - Fix: `sys::open_path` calls `open(2)` directly, with a regression test.
+    CI now runs `ulai-core`'s library tests on the musl target and checks
+    the shipped binary's `seccomp` probe.
+- 2026-12-24 · Arch dev host, kernel 7.3.8-arch1-1, `linux-api-headers`
+  7.3-1 · **Landlock ABI 11 on the dev host**
+  - `ulai doctor` (built from `cb1435f`) reports ABI 11, label Strong, and
+    `abi_newer_than_known: true` (ULAI's newest known ABI is 10). The
+    `seccomp` probe is `ok`.
+  - The 7.3 header defines `LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS` (`1U << 4`)
+    and `LANDLOCK_CREATE_RULESET_ERRATA` (`1U << 1`). It does not state which
+    ABI adds the first one.
+  - The kernel's `Documentation/userspace-api/landlock.rst` (mainline,
+    read on 2026-12-24) says ABI 11 adds `LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS`,
+    and ABI 12 adds capability and namespace restrictions
+    (`LANDLOCK_PERMISSION_CAPABILITY_USE`, `…_NAMESPACE_USE`). Mainline
+    `syscalls.c` already returns 12. Which released kernel first reports 12
+    was not checked.
+  - Not yet reflected in SPEC §6.2 or `NEWEST_KNOWN_ABI`; that change needs
+    the project owner's approval (policy model).

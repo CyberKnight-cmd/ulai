@@ -548,7 +548,7 @@ exec. M2 implements it; `ulai-run --print-policy` prints it.
     `SECCOMP_IOCTL_NOTIF_ID_VALID` after every read of the target's memory.
   - It allows only sockets on the policy's allowlist, compared by device and
     inode after resolving the path with `O_PATH`, and connects through
-    `/proc/self/fd/<fd>` if the M2 experiment confirms that works.
+    `/proc/self/fd/<fd>` (confirmed by experiment E3, RESEARCH.md).
     Abstract-namespace connects are refused below ABI 6, where Landlock
     scoping is missing.
   - It performs the connect itself: it takes the app's own socket with
