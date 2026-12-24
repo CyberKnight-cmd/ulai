@@ -760,3 +760,13 @@ Add one entry per experiment, in this format:
   - The interaction with Ubuntu is open: there, AppArmor blocks Chromium's
     user-namespace sandbox regardless of `/proc` (M0 userns probe), so
     `/proc` writes alone may not help on most Weak systems.
+  - Decision (project owner, same day): `/var` is no longer granted as a
+    whole (SPEC §6.3 step 4.2). An unsandboxed Obsidian run read only
+    `/var/cache/fontconfig` and `/var/lib/flatpak/exports/share/…` (an
+    `$XDG_DATA_DIRS` entry). With just those two granted (read, no
+    execute), inside the sandbox the core dumps, the system journal and
+    `journalctl --user` are denied; the font cache, the Flatpak exports and
+    `/var/lib/dbus/machine-id` (a symlink into `/etc`) stay readable; and
+    Obsidian runs (9 processes after 25 s) with no denial under `/var`.
+    Other distributions' `/var` needs (for example snapd's desktop files on
+    Ubuntu) are not measured yet.

@@ -446,9 +446,18 @@ Inputs: image path `I`, permissions `P`, own paths `O`, `$HOME` = `H`,
 4. Add `path_beneath` rules:
    1. `I`: read file, read dir, execute.
    2. System: for each existing path in `/usr /bin /sbin /lib /lib32 /lib64 /etc
-      /opt /srv /sys /proc /var` (plus `/nix/store`, `/gnu/store` on non-FHS
+      /opt /srv /sys /proc` (plus `/nix/store`, `/gnu/store` on non-FHS
       hosts): read file, read dir, execute. Never grant `/` itself, because that
       would cover `H`.
+      - `/var` is **not** granted as a whole: it holds the user's core dumps
+        (`/var/lib/systemd/coredump`, readable by the user through an ACL)
+        and, for members of `wheel` or `adm`, the journal
+        (`/var/log/journal`). Instead, read file and read dir (no execute)
+        on `/var/cache/fontconfig` and on each absolute `$XDG_DATA_DIRS`
+        entry under `/var` (for example Flatpak's
+        `/var/lib/flatpak/exports/share`). `/var/tmp` is covered by step 3.
+        Measured with Obsidian 1.14.4 on Arch (RESEARCH.md, 2026-12-24);
+        the M2 census extends the list.
    3. Temporary: `/tmp`, `/var/tmp`, `/dev/shm` get every file right except
       `RESOLVE_UNIX` (a ≥ 9). Other programs' pathname sockets there, such as
       the X11 socket `/tmp/.X11-unix/X*` and ssh-agent sockets
